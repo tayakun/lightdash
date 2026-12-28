@@ -110,7 +110,7 @@ const GithubLoginForm: FC<{ disabled: boolean }> = ({ disabled }) => {
                                         className={styles.repositoryHint}
                                         onClick={() =>
                                             window.open(
-                                                `https://github.com/settings/installations/${config?.installationId}`,
+                                                config?.installationUrl,
                                                 '_blank',
                                             )
                                         }
@@ -125,7 +125,7 @@ const GithubLoginForm: FC<{ disabled: boolean }> = ({ disabled }) => {
                             onChange={(value) => {
                                 if (value === 'configure') {
                                     window.open(
-                                        `https://github.com/settings/installations/${config?.installationId}`,
+                                        config?.installationUrl,
                                         '_blank',
                                     );
                                     return;

@@ -13,7 +13,6 @@ import {
     SessionUser,
     UnexpectedGitError,
 } from '@lightdash/common';
-import { Octokit as OctokitRest } from '@octokit/rest';
 import { SessionData } from 'express-session';
 import { nanoid } from 'nanoid';
 import { LightdashAnalytics } from '../../analytics/LightdashAnalytics';
@@ -23,8 +22,10 @@ import {
     getGithubApp,
     getGithubUserAuthorizeUrl,
     getOctokitRestForApp,
+    getOctokitRestForUser,
     getOrRefreshToken,
 } from '../../clients/github/Github';
+import { getGithubAppInstallUrl } from '../../clients/github/githubHost';
 import { LightdashConfig } from '../../config/parseConfig';
 import { GithubAppInstallationsModel } from '../../models/GithubAppInstallations/GithubAppInstallationsModel';
 import { GitUserCredentialsModel } from '../../models/GitUserCredentials/GitUserCredentialsModel';
@@ -106,7 +107,7 @@ export class GithubAppService extends BaseService {
         const githubAppName = this.lightdashConfig.github.appName;
 
         return {
-            installUrl: `https://github.com/apps/${githubAppName}/installations/new?state=${state}`,
+            installUrl: getGithubAppInstallUrl(githubAppName, state),
             returnToUrl: returnToUrl.href,
             state,
             githubAppName,
@@ -201,13 +202,10 @@ export class GithubAppService extends BaseService {
                 );
 
                 const interval = setInterval(async () => {
+                    const { octokit, headers } = getOctokitRestForUser(token);
                     const response =
-                        await new OctokitRest().apps.listInstallationsForAuthenticatedUser(
-                            {
-                                headers: {
-                                    authorization: `Bearer ${token}`,
-                                },
-                            },
+                        await octokit.rest.apps.listInstallationsForAuthenticatedUser(
+                            { headers },
                         );
                     const { installations } = response.data;
                     if (installations.length > 0) {
@@ -244,14 +242,11 @@ export class GithubAppService extends BaseService {
                 throw new ParameterError('Installation id not provided');
             }
             // Verify installation
+            const { octokit, headers } = getOctokitRestForUser(token);
             const response =
-                await new OctokitRest().apps.listInstallationsForAuthenticatedUser(
-                    {
-                        headers: {
-                            authorization: `Bearer ${token}`,
-                        },
-                    },
-                );
+                await octokit.rest.apps.listInstallationsForAuthenticatedUser({
+                    headers,
+                });
             const installation = response.data.installations.find(
                 (i) => `${i.id}` === selectedInstallationId,
             );

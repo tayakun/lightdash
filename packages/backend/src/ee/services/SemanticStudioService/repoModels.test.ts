@@ -68,6 +68,10 @@ describe('resolveRepoConnection', () => {
         expect(
             resolveRepoConnection({ ...native, host_domain: 'GitHub.com' }),
         ).not.toBeNull();
+
+        vi.stubEnv('GITHUB_HOST', 'octocorp.ghe.com');
+        expect(resolveRepoConnection(native)).toBeNull();
+        vi.unstubAllEnvs();
     });
 });
 

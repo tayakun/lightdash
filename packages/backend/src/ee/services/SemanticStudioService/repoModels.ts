@@ -24,6 +24,7 @@ import {
     getPullRequestDiffFiles,
     getRepoTree,
 } from '../../../clients/github/Github';
+import { isDefaultGithubHost } from '../../../clients/github/githubHost';
 import { type GithubAppInstallationsModel } from '../../../models/GithubAppInstallations/GithubAppInstallationsModel';
 import {
     DEFAULT_GITHUB_HOST_DOMAIN,
@@ -77,6 +78,7 @@ export const resolveRepoConnection = (
         dbtConnection.type !== DbtProjectType.GITHUB ||
         dbtConnection.semanticLayer !== 'lightdash' ||
         dbtConnection.authorization_method !== 'installation_id' ||
+        !isDefaultGithubHost() ||
         normalizeCredentialHost(
             dbtConnection.host_domain || DEFAULT_GITHUB_HOST_DOMAIN,
         ) !== DEFAULT_GITHUB_HOST_DOMAIN

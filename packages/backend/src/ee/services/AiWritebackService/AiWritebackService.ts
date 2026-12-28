@@ -45,6 +45,7 @@ import {
     listReposAccessibleToInstallation,
     listReposAccessibleToUser,
 } from '../../../clients/github/Github';
+import { isDefaultGithubHost } from '../../../clients/github/githubHost';
 import { getGitlabProjects } from '../../../clients/gitlab/Gitlab';
 import type { LightdashConfig } from '../../../config/parseConfig';
 import { type AgentActionLogModel } from '../../../models/AgentActionLogModel';
@@ -1001,6 +1002,13 @@ export class AiWritebackService extends BaseService {
         const project = await this.projectModel.get(projectUuid);
         if (
             !this.canViewSourceCode(user, project.organizationUuid, projectUuid)
+        ) {
+            return false;
+        }
+        // GithubProvider.resolveInstallation rejects any other GitHub host.
+        if (
+            project.dbtConnection.type === DbtProjectType.GITHUB &&
+            !isDefaultGithubHost()
         ) {
             return false;
         }

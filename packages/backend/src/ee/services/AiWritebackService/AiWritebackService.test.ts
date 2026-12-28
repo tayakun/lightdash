@@ -6765,6 +6765,34 @@ describe('AiWritebackService.canReadSourceCode', () => {
             service.canReadSourceCode({ user: user(true), projectUuid: 'p1' }),
         ).resolves.toBe(false);
     });
+
+    it('returns false for a GitHub App on a custom GITHUB_HOST', async () => {
+        vi.stubEnv('GITHUB_HOST', 'octocorp.ghe.com');
+        try {
+            const service = buildService({
+                projectModel: {
+                    get: vi.fn().mockResolvedValue({
+                        organizationUuid: ORG,
+                        dbtConnection: { type: DbtProjectType.GITHUB },
+                    }),
+                },
+                githubAppInstallationsModel: {
+                    findInstallationId: vi
+                        .fn()
+                        .mockResolvedValue('github-install'),
+                },
+            });
+
+            await expect(
+                service.canReadSourceCode({
+                    user: user(true),
+                    projectUuid: 'p1',
+                }),
+            ).resolves.toBe(false);
+        } finally {
+            vi.unstubAllEnvs();
+        }
+    });
 });
 
 describe('AiWritebackService.readWithScript', () => {

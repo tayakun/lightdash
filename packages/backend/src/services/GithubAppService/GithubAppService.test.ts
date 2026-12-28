@@ -23,20 +23,22 @@ const githubMocks = vi.hoisted(() => ({
     listInstallations: vi.fn(),
 }));
 
-vi.mock('@octokit/rest', () => ({
-    Octokit: class {
-        apps = {
-            listInstallationsForAuthenticatedUser:
-                githubMocks.listInstallations,
-        };
-    },
-}));
-
 vi.mock('../../clients/github/Github', () => ({
     getGithubApp: () => ({ oauth: { createToken: githubMocks.createToken } }),
     getGithubUserAuthorizeUrl: vi
         .fn()
         .mockReturnValue('https://github.com/login/oauth/authorize'),
+    getOctokitRestForUser: (token: string) => ({
+        octokit: {
+            rest: {
+                apps: {
+                    listInstallationsForAuthenticatedUser:
+                        githubMocks.listInstallations,
+                },
+            },
+        },
+        headers: { authorization: `Bearer ${token}` },
+    }),
     getOrRefreshToken: vi.fn(),
 }));
 

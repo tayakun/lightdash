@@ -61,6 +61,7 @@ import {
 import { toSessionUser } from '../../auth/account';
 import * as BitbucketClient from '../../clients/bitbucket/Bitbucket';
 import * as GithubClient from '../../clients/github/Github';
+import { getGithubHost } from '../../clients/github/githubHost';
 import * as GitlabClient from '../../clients/gitlab/Gitlab';
 import { LightdashConfig } from '../../config/parseConfig';
 import Logger from '../../logging/logger';
@@ -70,6 +71,7 @@ import { ProjectModel } from '../../models/ProjectModel/ProjectModel';
 import { PullRequestsModel } from '../../models/PullRequestsModel';
 import { SavedChartModel } from '../../models/SavedChartModel';
 import { SpaceModel } from '../../models/SpaceModel';
+import { assertGithubApiHost } from '../../projectAdapters/githubAuthorization';
 import { BaseService } from '../BaseService';
 import type { GithubAppService } from '../GithubAppService/GithubAppService';
 
@@ -252,6 +254,9 @@ export class GitIntegrationService extends BaseService {
         return {
             enabled: !!installationId,
             installationId,
+            installationUrl: installationId
+                ? `https://${getGithubHost()}/settings/installations/${installationId}`
+                : undefined,
         };
     }
 
@@ -395,7 +400,7 @@ Affected charts:
         `
             : ``;
 
-        const prUrl = `https://github.com/${owner}/${repo}/compare/${mainBranch}...${owner}:${repo}:${branchName}?expand=1&title=${prTitle}&body=${encodeURIComponent(
+        const prUrl = `https://${getGithubHost()}/${owner}/${repo}/compare/${mainBranch}...${owner}:${repo}:${branchName}?expand=1&title=${prTitle}&body=${encodeURIComponent(
             prBody + chartDetails,
         )}`;
         return {
@@ -786,6 +791,10 @@ Affected charts:
             branch,
             path,
             hostDomain,
+            authorizationMethod:
+                connection.type === DbtProjectType.GITHUB
+                    ? connection.authorization_method
+                    : undefined,
             semanticLayer:
                 connection.type === DbtProjectType.GITHUB
                     ? connection.semanticLayer
@@ -1619,7 +1628,7 @@ Triggered by user ${user.firstName} ${user.lastName} (${user.email})
 
         const baseUrl =
             type === DbtProjectType.GITHUB
-                ? `https://github.com/${owner}/${repo}`
+                ? `https://${getGithubHost()}/${owner}/${repo}`
                 : `https://${hostDomain || 'gitlab.com'}/${owner}/${repo}`;
 
         return {
@@ -1697,8 +1706,14 @@ Triggered by user ${user.firstName} ${user.lastName} (${user.email})
         hostDomain?: string;
         type: DbtProjectType.GITHUB | DbtProjectType.GITLAB;
     }> {
-        const { owner, repo, hostDomain, type, organizationUuid } =
-            await this.getProjectRepo(projectUuid);
+        const {
+            owner,
+            repo,
+            hostDomain,
+            authorizationMethod,
+            type,
+            organizationUuid,
+        } = await this.getProjectRepo(projectUuid);
         if (organizationUuid !== user.organizationUuid) {
             throw new ForbiddenError();
         }
@@ -1706,6 +1721,10 @@ Triggered by user ${user.firstName} ${user.lastName} (${user.email})
         let installationId: string | undefined;
 
         if (type === DbtProjectType.GITHUB) {
+            assertGithubApiHost({
+                authorization_method: authorizationMethod,
+                host_domain: hostDomain,
+            });
             if (options?.preferUserToken) {
                 // When the user has linked their personal GitHub account, act
                 // as them so commits and PRs are attributed to the real

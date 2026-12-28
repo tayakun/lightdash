@@ -5,6 +5,7 @@ import {
     ParameterError,
 } from '@lightdash/common';
 import { getInstallationToken } from '../clients/github/Github';
+import { getGithubHost } from '../clients/github/githubHost';
 import {
     DEFAULT_GITHUB_HOST_DOMAIN,
     normalizeCredentialHost,
@@ -65,27 +66,49 @@ export const getGithubToken = async (
     }
 };
 
-export const GITHUB_APP_HOST_MISMATCH_MESSAGE =
-    'This connection is set to authenticate with the GitHub App, which only works with github.com. Remove the custom host domain, or switch the connection to a personal access token.';
-
 /**
  * Host a GitHub dbt clone targets. GitHub App installation tokens are minted
- * by (and only valid against) github.com, so a GitHub App connection with any
- * other host is a misconfiguration; a PAT may legitimately target GitHub
- * Enterprise.
+ * by (and only valid against) the host the App is registered on, so a GitHub
+ * App connection with any other host is a misconfiguration; a PAT may
+ * legitimately target another GitHub Enterprise host.
  */
 export const getGithubCloneHostDomain = (
-    config: DbtGithubProjectConfig,
+    config: Partial<
+        Pick<DbtGithubProjectConfig, 'authorization_method' | 'host_domain'>
+    >,
 ): string | undefined => {
     if (config.authorization_method !== 'installation_id') {
         return config.host_domain;
     }
+    const appHost = getGithubHost();
+    const connectionHost = normalizeCredentialHost(config.host_domain);
+    // The form saves github.com by default and hides the field for the App.
     if (
-        normalizeCredentialHost(
-            config.host_domain || DEFAULT_GITHUB_HOST_DOMAIN,
-        ) !== DEFAULT_GITHUB_HOST_DOMAIN
+        connectionHost &&
+        connectionHost !== DEFAULT_GITHUB_HOST_DOMAIN &&
+        connectionHost !== appHost
     ) {
-        throw new ParameterError(GITHUB_APP_HOST_MISMATCH_MESSAGE);
+        throw new ParameterError(
+            `This connection is set to authenticate with the GitHub App, which only works with ${appHost}. Remove the custom host domain, or switch the connection to a personal access token.`,
+        );
     }
-    return DEFAULT_GITHUB_HOST_DOMAIN;
+    return appHost;
+};
+
+/**
+ * The GitHub API client only talks to the App's host, so refuse to send it a
+ * credential for a repository that lives on another one.
+ */
+export const assertGithubApiHost = (
+    config: Parameters<typeof getGithubCloneHostDomain>[0],
+): void => {
+    const connectionHost =
+        normalizeCredentialHost(getGithubCloneHostDomain(config)) ||
+        DEFAULT_GITHUB_HOST_DOMAIN;
+    const appHost = getGithubHost();
+    if (connectionHost !== appHost) {
+        throw new ParameterError(
+            `Write-back is only available for repositories on ${appHost}, but this connection uses ${connectionHost}.`,
+        );
+    }
 };

@@ -7,6 +7,8 @@ import { type KnexPaginatedData } from './knex-paginate';
 export type GitIntegrationConfiguration = {
     enabled: boolean;
     installationId?: string;
+    /** GitHub page where the installation's repository access is managed */
+    installationUrl?: string;
 };
 
 export type PullRequestCreated = {

@@ -5,6 +5,7 @@ import {
     createSignedCommitOnBranch,
     deleteBranch,
     getBranchHeadSha,
+    getInstallationToken,
     getPullRequest,
     getRepoTree,
     getWholeFileContent,
@@ -26,6 +27,7 @@ vi.mock('../../../../clients/github/Github', () => ({
     getWholeFileContent: vi.fn(),
     getRepoDefaultBranch: vi.fn(),
     getRepoTree: vi.fn(),
+    getInstallationToken: vi.fn(),
 }));
 
 const mockGetPullRequest = getPullRequest as import('vitest').MockedFunction<
@@ -385,5 +387,19 @@ describe('GithubProvider sandbox sync', () => {
             '/home/user/repo/models/old.yml',
         );
         expect(sandbox.git.commit).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('GithubProvider.resolveInstallation', () => {
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
+    it('mints no token when the GitHub App lives on another host', async () => {
+        vi.stubEnv('GITHUB_HOST', 'octocorp.ghe.com');
+        await expect(provider.resolveInstallation('org')).rejects.toThrow(
+            /octocorp\.ghe\.com/,
+        );
+        expect(getInstallationToken).not.toHaveBeenCalled();
     });
 });

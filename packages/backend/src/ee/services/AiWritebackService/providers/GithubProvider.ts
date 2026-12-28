@@ -31,6 +31,10 @@ import {
     userTokenHasRepoAccess,
     type GithubFileChanges,
 } from '../../../../clients/github/Github';
+import {
+    getGithubHost,
+    isDefaultGithubHost,
+} from '../../../../clients/github/githubHost';
 import type { GithubAppInstallationsModel } from '../../../../models/GithubAppInstallations/GithubAppInstallationsModel';
 import type { GithubAppService } from '../../../../services/GithubAppService/GithubAppService';
 import type { SandboxHandle } from '../../SandboxRuntime';
@@ -235,6 +239,13 @@ export class GithubProvider implements GitProvider {
         organizationUuid: string,
         options?: { user?: SessionUser; connection?: GitConnection },
     ): Promise<GitInstallation> {
+        // The sandbox clone still targets github.com, which must never be sent
+        // a token minted by another host.
+        if (!isDefaultGithubHost()) {
+            throw new ParameterError(
+                `AI writeback does not support GitHub Apps on ${getGithubHost()} yet.`,
+            );
+        }
         const installationId =
             await this.githubAppInstallationsModel.findInstallationId(
                 organizationUuid,

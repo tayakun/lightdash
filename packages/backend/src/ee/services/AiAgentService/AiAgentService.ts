@@ -331,6 +331,7 @@ import {
     getPullRequest,
     searchRepoCode,
 } from '../../../clients/github/Github';
+import { isDefaultGithubHost } from '../../../clients/github/githubHost';
 import { type SlackClient } from '../../../clients/Slack/SlackClient';
 import { safeUrl } from '../../../clients/Slack/SlackMessageBlocks';
 import { getPythonSandboxConfigError } from '../../../config/appRuntimeAvailability';
@@ -7417,10 +7418,11 @@ export class AiAgentService extends BaseService {
         if (!servers.some(isGithubMcpBearerServer) || !organizationUuid) {
             return servers;
         }
-        const installationId =
-            await this.githubAppInstallationsModel.findInstallationId(
-                organizationUuid,
-            );
+        const installationId = isDefaultGithubHost()
+            ? await this.githubAppInstallationsModel.findInstallationId(
+                  organizationUuid,
+              )
+            : undefined;
         if (installationId) {
             return servers.map((server) =>
                 isGithubMcpBearerServer(server) &&
@@ -8293,10 +8295,12 @@ export class AiAgentService extends BaseService {
             subject('GitIntegration', { organizationUuid }),
         );
 
-        const installationId =
-            await this.githubAppInstallationsModel.findInstallationId(
-                organizationUuid,
-            );
+        // GitHub's hosted MCP server only accepts github.com tokens.
+        const installationId = isDefaultGithubHost()
+            ? await this.githubAppInstallationsModel.findInstallationId(
+                  organizationUuid,
+              )
+            : undefined;
         const hasGithubAppInstallation = !!installationId;
         const patEnabled = await this.isGithubMcpPatEnabled(user);
 
@@ -8445,6 +8449,13 @@ export class AiAgentService extends BaseService {
             throw new ForbiddenError();
         }
 
+        // GitHub's hosted MCP server only accepts github.com tokens.
+        if (!isDefaultGithubHost()) {
+            throw new ParameterError(
+                'The GitHub MCP server is only available for GitHub Apps on github.com.',
+            );
+        }
+
         const installationId =
             await this.githubAppInstallationsModel.findInstallationId(
                 organizationUuid,
@@ -8532,10 +8543,11 @@ export class AiAgentService extends BaseService {
             return servers;
         }
 
-        const installationId =
-            await this.githubAppInstallationsModel.findInstallationId(
-                organizationUuid,
-            );
+        const installationId = isDefaultGithubHost()
+            ? await this.githubAppInstallationsModel.findInstallationId(
+                  organizationUuid,
+              )
+            : undefined;
         if (!installationId) {
             if (await this.isGithubMcpPatEnabled(user)) {
                 return servers;

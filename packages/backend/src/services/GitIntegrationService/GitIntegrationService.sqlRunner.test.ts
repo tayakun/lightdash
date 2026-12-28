@@ -550,3 +550,49 @@ describe.each([DbtProjectType.GITHUB, DbtProjectType.GITLAB] as const)(
         });
     },
 );
+
+describe('GitHub credentials for another host', () => {
+    const githubConnection: DbtProjectConfig = {
+        type: DbtProjectType.GITHUB,
+        authorization_method: 'personal_access_token',
+        personal_access_token: 'project-token',
+        repository: 'workspace/analytics',
+        branch: 'main',
+        project_sub_path: '/',
+    };
+
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
+    it.each([
+        ['octocorp.ghe.com', ''],
+        ['github.com', 'octocorp.ghe.com'],
+    ])(
+        'does not resolve credentials for %s when GITHUB_HOST is "%s"',
+        async (host_domain, githubHost) => {
+            vi.stubEnv('GITHUB_HOST', githubHost);
+            const { service, projectModel } = setup({
+                ...githubConnection,
+                host_domain,
+            });
+            await expect(
+                service.getGitCredentials(writebackUser, 'project'),
+            ).rejects.toBeInstanceOf(ParameterError);
+            expect(projectModel.getWithSensitiveFields).not.toHaveBeenCalled();
+        },
+    );
+
+    it('links the write-back preview to GITHUB_HOST', async () => {
+        vi.stubEnv('GITHUB_HOST', 'octocorp.ghe.com');
+        const { service } = setup({
+            ...githubConnection,
+            host_domain: 'octocorp.ghe.com',
+        });
+        await expect(
+            service.writeBackPreview(writebackUser, 'project', 'Daily Revenue'),
+        ).resolves.toMatchObject({
+            url: 'https://octocorp.ghe.com/workspace/analytics',
+        });
+    });
+});

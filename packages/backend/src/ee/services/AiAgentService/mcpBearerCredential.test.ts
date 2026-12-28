@@ -548,3 +548,33 @@ describe('updateMcpServerBearerCredential', () => {
         expect(aiAgentModel.upsertCredential).not.toHaveBeenCalled();
     });
 });
+
+describe('GitHub App token for the GitHub MCP server', () => {
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
+    it.each([
+        ['', true],
+        ['octocorp.ghe.com', false],
+    ])(
+        'with GITHUB_HOST "%s" is offered to the MCP server: %s',
+        async (githubHost, isOffered) => {
+            vi.stubEnv('GITHUB_HOST', githubHost);
+            const service = Object.assign(buildService().service, {
+                githubAppInstallationsModel: {
+                    findInstallationId: async () => '42',
+                },
+            }) as unknown as {
+                refreshGithubMcpCredentials: (
+                    sessionUser: SessionUser,
+                    servers: unknown[],
+                ) => Promise<{ bearerTokenProvider?: unknown }[]>;
+            };
+            const servers = await service.refreshGithubMcpCredentials(user, [
+                bearerServer,
+            ]);
+            expect(servers.some((s) => s.bearerTokenProvider)).toBe(isOffered);
+        },
+    );
+});

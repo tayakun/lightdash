@@ -10,9 +10,11 @@ import {
     UnexpectedGitError,
 } from '@lightdash/common';
 import { App } from '@octokit/app';
+import { Octokit as OctokitCore } from '@octokit/core';
 import { Octokit as OctokitRest } from '@octokit/rest';
 import { Readable } from 'node:stream';
 import Logger from '../../logging/logger';
+import { getGithubApiUrl, getGithubHost } from './githubHost';
 
 const { createAppAuth } = require('@octokit/auth-app');
 
@@ -20,10 +22,24 @@ const privateKey = process.env.GITHUB_PRIVATE_KEY
     ? Buffer.from(process.env.GITHUB_PRIVATE_KEY, 'base64').toString('utf-8')
     : undefined;
 const appId = process.env.GITHUB_APP_ID;
+const githubWebUrl = `https://${getGithubHost()}`;
+const githubApiUrl = getGithubApiUrl(getGithubHost());
+
+// @octokit/oauth-methods sends the OAuth token exchange to the API host on
+// GHE.com, but GitHub only serves /login/oauth on the web host.
+const GithubAppOctokit = OctokitCore.plugin((octokit) => {
+    octokit.hook.before('request', (options) => {
+        if (options.url.startsWith('/login/oauth/')) {
+            // eslint-disable-next-line no-param-reassign
+            options.baseUrl = githubWebUrl;
+        }
+    });
+}).defaults({ baseUrl: githubApiUrl });
 
 export const githubApp =
     privateKey && appId
         ? new App({
+              Octokit: GithubAppOctokit,
               appId,
               privateKey,
               oauth: {
@@ -53,7 +69,7 @@ export const getGithubUserAuthorizeUrl = (state: string): string => {
     if (!clientId) {
         throw new Error('Github integration not configured');
     }
-    const url = new URL('https://github.com/login/oauth/authorize');
+    const url = new URL('/login/oauth/authorize', githubWebUrl);
     url.searchParams.set('client_id', clientId);
     url.searchParams.set('state', state);
     const redirectUri = process.env.GITHUB_OAUTH_REDIRECT_URI;
@@ -71,7 +87,7 @@ export const userTokenHasRepoAccess = async (
     owner: string,
     repo: string,
 ): Promise<boolean> => {
-    const octokit = new OctokitRest();
+    const octokit = new OctokitRest({ baseUrl: githubApiUrl });
     try {
         await octokit.rest.repos.get({
             owner,
@@ -145,7 +161,9 @@ const withRateLimitObserver = (octokit: OctokitRest): OctokitRest => {
 export const getOctokitRestForUser = (
     authToken: string,
 ): { octokit: OctokitRest; headers: { authorization: string } } => {
-    const octokit = withRateLimitObserver(new OctokitRest());
+    const octokit = withRateLimitObserver(
+        new OctokitRest({ baseUrl: githubApiUrl }),
+    );
     const headers = {
         authorization: `Bearer ${authToken}`,
     };
@@ -175,6 +193,7 @@ export const getOctokitRestForApp = (installationId: string): OctokitRest => {
 
     return withRateLimitObserver(
         new OctokitRest({
+            baseUrl: githubApiUrl,
             authStrategy: createAppAuth,
             auth: {
                 appId,
@@ -445,7 +464,7 @@ export const getRepoArchiveStream = async ({
     token: string;
 }): Promise<Readable> => {
     const response = await fetch(
-        `https://api.github.com/repos/${owner}/${repo}/tarball/${encodeURI(ref)}`,
+        `${githubApiUrl}/repos/${owner}/${repo}/tarball/${encodeURI(ref)}`,
         {
             headers: {
                 authorization: `Bearer ${token}`,

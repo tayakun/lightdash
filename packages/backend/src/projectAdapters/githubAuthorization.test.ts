@@ -6,10 +6,10 @@ import {
 } from '@lightdash/common';
 import { getInstallationToken } from '../clients/github/Github';
 import {
+    assertGithubApiHost,
     assertGithubInstallationResolved,
     getGithubCloneHostDomain,
     getGithubToken,
-    GITHUB_APP_HOST_MISMATCH_MESSAGE,
     GITHUB_APP_NOT_INSTALLED_MESSAGE,
 } from './githubAuthorization';
 
@@ -148,7 +148,7 @@ describe('getGithubCloneHostDomain', () => {
                 ...oauthConnection,
                 host_domain: 'github.acme.com',
             }),
-        ).toThrow(GITHUB_APP_HOST_MISMATCH_MESSAGE);
+        ).toThrow(/only works with github\.com/);
     });
 
     test('keeps the configured host for a PAT connection (GitHub Enterprise)', () => {
@@ -162,5 +162,60 @@ describe('getGithubCloneHostDomain', () => {
 
     test('returns undefined when no host is configured', () => {
         expect(getGithubCloneHostDomain(patConnection)).toBeUndefined();
+    });
+
+    describe('with GITHUB_HOST set', () => {
+        beforeEach(() => vi.stubEnv('GITHUB_HOST', 'octocorp.ghe.com'));
+        afterEach(() => {
+            vi.unstubAllEnvs();
+        });
+
+        test.each([undefined, 'github.com', 'Octocorp.GHE.com'])(
+            'targets the App host when host_domain is %s',
+            (host_domain) => {
+                expect(
+                    getGithubCloneHostDomain({
+                        ...oauthConnection,
+                        host_domain,
+                    }),
+                ).toBe('octocorp.ghe.com');
+            },
+        );
+
+        test('rejects a GitHub App connection to a third host', () => {
+            expect(() =>
+                getGithubCloneHostDomain({
+                    ...oauthConnection,
+                    host_domain: 'github.acme.com',
+                }),
+            ).toThrow(/only works with octocorp\.ghe\.com/);
+        });
+    });
+});
+
+describe('assertGithubApiHost', () => {
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
+    test('rejects a PAT for another host than the API client talks to', () => {
+        expect(() =>
+            assertGithubApiHost({
+                ...patConnection,
+                host_domain: 'octocorp.ghe.com',
+            }),
+        ).toThrow(ParameterError);
+        expect(() => assertGithubApiHost(patConnection)).not.toThrow();
+
+        vi.stubEnv('GITHUB_HOST', 'octocorp.ghe.com');
+        expect(() => assertGithubApiHost(patConnection)).toThrow(
+            ParameterError,
+        );
+        expect(() =>
+            assertGithubApiHost({
+                ...patConnection,
+                host_domain: 'octocorp.ghe.com',
+            }),
+        ).not.toThrow();
     });
 });

@@ -7,7 +7,7 @@ models:
       This model enriches raw campaign data with calculated fields for analysis.
     config:
       meta:
-        tags: ["core"]
+        tags: [ "core" ]
         primary_key: campaign_id
         joins:
           - join: marketing_touchpoints
@@ -128,6 +128,12 @@ models:
               min_budget:
                 type: min
                 format: usd
+              budget_max_of_budget:
+                label: Max of Budget
+                description: "Max of Budget on the table Campaigns "
+                type: max
+                format: "[$$]#,##0.00"
+                filters: []
 
       - name: target_audience
         description: Primary audience segment targeted by the campaign

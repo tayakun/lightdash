@@ -1,13 +1,12 @@
 import { ParameterError } from '@lightdash/common';
-import {
-    DEFAULT_GITHUB_HOST_DOMAIN,
-    normalizeCredentialHost,
-} from '../../utils/credentialDestination';
+
+// Kept free of backend imports: utils/credentialDestination loads the warehouse clients.
+const DEFAULT_GITHUB_HOST_DOMAIN = 'github.com';
 
 /** Web host the instance's GitHub App is registered on. */
 export const getGithubHost = (): string => {
     const host =
-        normalizeCredentialHost(process.env.GITHUB_HOST) ||
+        process.env.GITHUB_HOST?.trim().toLowerCase().replace(/\.$/, '') ||
         DEFAULT_GITHUB_HOST_DOMAIN;
     if (!/^[a-z0-9.-]+(:\d+)?$/.test(host)) {
         throw new ParameterError(
